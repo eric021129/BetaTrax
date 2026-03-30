@@ -1,21 +1,27 @@
 from rest_framework import serializers
-from .models import Defect
+from .models import Defect, Product
+
+class ProductSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Product
+        fields = ['id', 'product_id', 'owner', 'developer']
 
 class SubmitDefectSerializer(serializers.ModelSerializer):
     class Meta:
         model = Defect
-        fields = ['id', 'version', 'title', 'description', 'steps', 'tester_email']
+        fields = ['id', 'product_id', 'version', 'title', 'description', 'steps', 'tester_id', 'tester_email', 'created_at']
+        read_only_fields = ['id', 'created_at']
 
 
 class PODefectSerializer(serializers.ModelSerializer):
     class Meta:
         model = Defect
-        fields = ['id', 'version', 'status', 'severity', 'priority', 'title', 'description', 'steps', 'assigned_to']
-        read_only_fields = ['id', 'status', 'version', 'title', 'description', 'steps', 'assigned_to']
+        fields = ['id', 'product_id', 'version', 'status', 'severity', 'priority', 'title', 'description', 'steps', 'tester_id', 'tester_email', 'assigned_to', 'created_at']
+        read_only_fields = ['id', 'product_id', 'status', 'version', 'title', 'description', 'steps', 'tester_id', 'tester_email', 'assigned_to', 'created_at']
 
 
 class DeveloperDefectSerializer(serializers.ModelSerializer):
     class Meta:
         model = Defect
-        fields = ['id', 'version', 'status', 'severity', 'priority', 'title', 'description', 'assigned_to']
-        read_only_fields = ['id', 'version', 'status', 'severity', 'priority', 'title', 'description']
+        fields = ['id', 'product_id', 'version', 'status', 'severity', 'priority', 'title', 'description', 'steps', 'tester_id', 'assigned_to', 'created_at']
+        read_only_fields = ['id', 'product_id', 'version', 'status', 'severity', 'priority', 'title', 'description', 'steps', 'tester_id', 'created_at']

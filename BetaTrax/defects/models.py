@@ -1,6 +1,13 @@
 from django.db import models
 
-# Create your models here.
+class Product(models.Model):
+    product_id = models.CharField(max_length=50, unique=True)
+    owner      = models.CharField(max_length=100)
+    developer  = models.CharField(max_length=100, blank=True)
+
+    def __str__(self):
+        return f"{self.product_id} (owner: {self.owner})"
+
 class Defect(models.Model):
     STATUS_CHOICES = [
         ("NEW", "New"),
@@ -25,6 +32,7 @@ class Defect(models.Model):
     ]
 
 
+    product_id   = models.CharField(max_length=50, default='')
     version      = models.CharField(max_length=10)
     status       = models.CharField(max_length=10, choices=STATUS_CHOICES, default="NEW")
     severity     = models.CharField(max_length=10, choices=SEVERITY_CHOICES, blank=True)
@@ -32,5 +40,7 @@ class Defect(models.Model):
     title        = models.CharField(max_length=50)
     description  = models.TextField()
     steps        = models.TextField()
-    tester_email = models.EmailField()
+    tester_id    = models.CharField(max_length=100, blank=True)
+    tester_email = models.EmailField(blank=True)
     assigned_to  = models.CharField(max_length=100, blank=True)
+    created_at   = models.DateTimeField(auto_now_add=True)

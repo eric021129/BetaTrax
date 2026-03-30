@@ -2,10 +2,8 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
 from django.core.mail import send_mail
-from .models import Defect
-from .serializers import SubmitDefectSerializer
-from .serializers import PODefectSerializer
-from .serializers import DeveloperDefectSerializer
+from .models import Defect, Product
+from .serializers import SubmitDefectSerializer, PODefectSerializer, DeveloperDefectSerializer, ProductSerializer
 
 
 @api_view(['POST'])
@@ -64,15 +62,44 @@ def list_all_defects(request):
 
 @api_view(['GET'])
 def list_po_defects(request):
-    # PO sees NEW (to evaluate) and FIXED (to resolve)
-    defects = Defect.objects.filter(status__in=['NEW', 'FIXED', 'RESOLVED'])
+    po_id = request.query_params.get('po_id')
+    if not po_id:
+        return Response({'error': 'po_id query parameter is required'}, status=status.HTTP_400_BAD_REQUEST)
+
+    owned_product_ids = Product.objects.filter(owner=po_id).values_list('product_id', flat=True)
+    defects = Defect.objects.filter(status__in=['NEW', 'FIXED', 'RESOLVED'], product_id__in=owned_product_ids)
+    status_filter = request.query_params.get('status')
+    if status_filter:
+        defects = defects.filter(status=status_filter.upper())
     serializer = PODefectSerializer(defects, many=True)
     return Response(serializer.data, status=status.HTTP_200_OK)
 
+
+@api_view(['GET'])
+def get_defect(request, pk):
+    try:
+        defect = Defect.objects.get(pk=pk)
+    except Defect.DoesNotExist:
+        return Response({'error': 'Defect not found'}, status=status.HTTP_404_NOT_FOUND)
+    serializer = PODefectSerializer(defect)
+    return Response(serializer.data, status=status.HTTP_200_OK)
+
+
 @api_view(['GET'])
 def list_dev_defects(request):
-    # Developer sees OPEN (to assign) and ASSIGNED (to fix)
-    defects = Defect.objects.filter(status__in=['OPEN', 'ASSIGNED'])
+    dev_id = request.query_params.get('dev_id')
+    if not dev_id:
+        return Response({'error': 'dev_id query parameter is required'}, status=status.HTTP_400_BAD_REQUEST)
+
+    from django.db.models import Q
+    dev_product_ids = Product.objects.filter(developer=dev_id).values_list('product_id', flat=True)
+    defects = Defect.objects.filter(
+        Q(status='OPEN') | Q(status='ASSIGNED', assigned_to=dev_id),
+        product_id__in=dev_product_ids
+    )
+    status_filter = request.query_params.get('status')
+    if status_filter:
+        defects = defects.filter(status=status_filter.upper())
     serializer = DeveloperDefectSerializer(defects, many=True)
     return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -84,14 +111,19 @@ def assign_defect(request, pk):
         defect = Defect.objects.get(pk=pk)
     except Defect.DoesNotExist:
         return Response({'error': 'Defect not found'}, status=status.HTTP_404_NOT_FOUND)
-    
+
     # 2. Check if the defect is in the right status
     if defect.status != 'OPEN':
         return Response({'error': 'Defect is not in OPEN status'}, status=status.HTTP_400_BAD_REQUEST)
-    
-    # 3. Check if developer name is provided  ← ADD THIS
-    if not request.data.get('assigned_to'):
+
+    # 3. Check if developer name is provided
+    dev_id = request.data.get('assigned_to')
+    if not dev_id:
         return Response({'assigned_to': 'REQUIRED'}, status=status.HTTP_400_BAD_REQUEST)
+
+    # 4. Check the developer belongs to the product
+    if not Product.objects.filter(developer=dev_id, product_id=defect.product_id).exists():
+        return Response({'error': 'Developer is not assigned to this product'}, status=status.HTTP_403_FORBIDDEN)
     
     # 4. Pass the incoming JSON to the developer serializer
     serializer = DeveloperDefectSerializer(defect, data=request.data, partial=True)
@@ -120,10 +152,17 @@ def fix_defect(request, pk):
         defect = Defect.objects.get(pk=pk)
     except Defect.DoesNotExist:
         return Response({'error': 'Defect not found'}, status=status.HTTP_404_NOT_FOUND)
-    
+
     # 2. Check if the defect is in the right status
     if defect.status != 'ASSIGNED':
         return Response({'error': 'Defect is not in ASSIGNED status'}, status=status.HTTP_400_BAD_REQUEST)
+
+    # 3. Check that the requesting developer is the one assigned
+    dev_id = request.data.get('dev_id')
+    if not dev_id:
+        return Response({'dev_id': 'REQUIRED'}, status=status.HTTP_400_BAD_REQUEST)
+    if defect.assigned_to != dev_id:
+        return Response({'error': 'Only the assigned developer can fix this defect'}, status=status.HTTP_403_FORBIDDEN)
     
     # 3. No new data needed, developer just marks it as fixed
     defect.status = 'FIXED'
@@ -165,3 +204,19 @@ def resolve_defect(request, pk):
     )
     
     return Response(PODefectSerializer(defect).data, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+def register_product(request):
+    serializer = ProductSerializer(data=request.data)
+    if serializer.is_valid():
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(['GET'])
+def list_products(request):
+    products = Product.objects.all()
+    serializer = ProductSerializer(products, many=True)
+    return Response(serializer.data, status=status.HTTP_200_OK)
