@@ -1,9 +1,11 @@
 from django.db import models
+from django.utils import timezone
+
 
 class Product(models.Model):
-    product_id = models.CharField(max_length=50, unique=True)
-    owner      = models.CharField(max_length=100)
-    developer  = models.CharField(max_length=100, blank=True)
+    product_id = models.CharField(max_length=50, primary_key=True)
+    owner      = models.CharField(max_length=100, unique=True)
+    developer  = models.CharField(max_length=100)
 
     def __str__(self):
         return f"{self.product_id} (owner: {self.owner})"
@@ -31,8 +33,7 @@ class Defect(models.Model):
         ("CRIT", "Critical"),
     ]
 
-
-    product_id   = models.CharField(max_length=50, default='')
+    product_id   = models.CharField(max_length=50)
     version      = models.CharField(max_length=10)
     status       = models.CharField(max_length=10, choices=STATUS_CHOICES, default="NEW")
     severity     = models.CharField(max_length=10, choices=SEVERITY_CHOICES, blank=True)
@@ -40,7 +41,11 @@ class Defect(models.Model):
     title        = models.CharField(max_length=50)
     description  = models.TextField()
     steps        = models.TextField()
-    tester_id    = models.CharField(max_length=100, blank=True)
+    tester_id    = models.CharField(max_length=100)
     tester_email = models.EmailField(blank=True)
+    created_at = models.DateTimeField(blank=True, default=timezone.now)
     assigned_to  = models.CharField(max_length=100, blank=True)
-    created_at   = models.DateTimeField(auto_now_add=True)
+
+
+    def __str__(self):
+        return f"Defect {self.id} - {self.title}"

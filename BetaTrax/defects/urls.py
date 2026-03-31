@@ -2,12 +2,17 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
-    path('products/register/', views.register_product),  # POST - register a product and link to PO
-    path('products/', views.list_products),              # GET  - list all products
-    path('defects/all/', views.list_all_defects),        # GET  - all defects
-    path('defects/<int:pk>/', views.get_defect),         # GET  - single defect detail
-    path('defects/po/', views.list_po_defects),          # GET  - PO's defects (NEW, FIXED, RESOLVED)
-    path('defects/dev/', views.list_dev_defects),        # GET  - OPEN and ASSIGNED
+    # Products
+    path('products/all/', views.list_all_products),
+
+    # Defects - admin view
+    path('defects/all/', views.list_all_defects),             # GET  - all defects
+
+    # Defects - product-specific views
+    path('<str:product_id>/defects/po/', views.list_po_defects),   # GET  - PO's defects
+    path('<str:product_id>/defects/dev/', views.list_dev_defects), # GET  - dev's defects
+
+    # Defect actions
     path('defects/submit/', views.submit_defect),
     path('defects/accept/<int:pk>/', views.accept_defect),
     path('defects/assign/<int:pk>/', views.assign_defect),
