@@ -2,7 +2,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
 from django.core.mail import send_mail
-from .models import Defect, Product, ProductOwner, ProductOwnerAndProduct, Developer, DeveloperAndProduct
+from .models import Defect, Product, ProductOwner, ProductOwnerAndProduct, Developer, DeveloperAndProduct, DuplicateDefect, RejectedDefect
 from .serializers import SubmitDefectSerializer, PODefectSerializer, POListDefectSerializer, DeveloperDefectSerializer, ProductSerializer
 
 
@@ -102,6 +102,9 @@ def accept_defect(request, po_id, defect_id):
 @api_view(['GET'])
 def list_all_defects(request):
     defects = Defect.objects.all()
+    status_filter = request.query_params.get('status') or request.data.get('status')
+    if status_filter:
+        defects = defects.filter(status=status_filter.upper())
     serializer = PODefectSerializer(defects, many=True)
     return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -130,26 +133,6 @@ def list_po_defects(request, po_id):
 
     serializer = POListDefectSerializer(defects, many=True)
     return Response(serializer.data, status=status.HTTP_200_OK)
-
-
-@api_view(['GET'])
-def list_dev_defects(request, dev_id):
-    developer, auth_error = _authenticate_developer(request, dev_id)
-    if auth_error:
-        return auth_error
-
-    product_ids = DeveloperAndProduct.objects.filter(
-        developer=developer
-    ).values_list('product__product_id', flat=True)
-
-    defects = Defect.objects.filter(
-        status__in=['OPEN', 'ASSIGNED'],
-        product_id__in=product_ids
-    )
-
-    serializer = DeveloperDefectSerializer(defects, many=True)
-    return Response(serializer.data, status=status.HTTP_200_OK)
-
 
 @api_view(['GET'])
 def list_user_defects(request, user_id):
@@ -293,6 +276,107 @@ def resolve_defect(request, po_id, defect_id):
     send_mail(
         subject='Defect Resolved',
         message=f'Defect #{defect.id} has been resolved.',
+        from_email='betaTrax@test.com',
+        recipient_list=[defect.tester_email]
+    )
+    return Response(PODefectSerializer(defect).data, status=status.HTTP_200_OK)
+
+
+@api_view(['PATCH'])
+def reject_defect(request, po_id, defect_id):
+    product_owner, auth_error = _authenticate_product_owner(request, po_id)
+    if auth_error:
+        return auth_error
+
+    reject_reason = request.data.get('reason')
+    if reject_reason is None or not str(reject_reason).strip():
+        return Response({'reason': 'REQUIRED'}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        defect = Defect.objects.get(pk=defect_id)
+    except Defect.DoesNotExist:
+        return Response({'error': 'Defect not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    owns_defect_product = ProductOwnerAndProduct.objects.filter(
+        product_owner=product_owner,
+        product__product_id=defect.product_id,
+    ).exists()
+    if not owns_defect_product:
+        return Response(
+            {'error': 'Defect is not associated with this product owner'},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    if defect.status != 'NEW':
+        return Response({'error': 'Defect is not in NEW status'}, status=status.HTTP_400_BAD_REQUEST)
+
+    defect.status = 'REJECTED'
+    defect.save(update_fields=['status'])
+
+    RejectedDefect.objects.create(
+        defect_id=defect.id,
+        reason=str(reject_reason).strip(),
+    )
+
+    send_mail(
+        subject='Defect Rejected',
+        message=f'Defect #{defect.id} has been rejected. Reason: {str(reject_reason).strip()}',
+        from_email='betaTrax@test.com',
+        recipient_list=[defect.tester_email]
+    )
+    return Response(PODefectSerializer(defect).data, status=status.HTTP_200_OK)
+
+
+@api_view(['PATCH'])
+def duplicate_defect(request, po_id, defect_id):
+    product_owner, auth_error = _authenticate_product_owner(request, po_id)
+    if auth_error:
+        return auth_error
+
+    original_defect_id = request.data.get('original_defect_id') or request.data.get('original_id')
+    if original_defect_id is None:
+        return Response({'original_defect_id': 'REQUIRED'}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        original_defect_id = int(original_defect_id)
+    except (TypeError, ValueError):
+        return Response({'original_defect_id': 'MUST_BE_INTEGER'}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        defect = Defect.objects.get(pk=defect_id)
+    except Defect.DoesNotExist:
+        return Response({'error': 'Defect not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    owns_defect_product = ProductOwnerAndProduct.objects.filter(
+        product_owner=product_owner,
+        product__product_id=defect.product_id,
+    ).exists()
+    if not owns_defect_product:
+        return Response(
+            {'error': 'Defect is not associated with this product owner'},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    if defect.status != 'NEW':
+        return Response({'error': 'Defect is not in NEW status'}, status=status.HTTP_400_BAD_REQUEST)
+
+    if original_defect_id == defect.id:
+        return Response({'error': 'A defect cannot be a duplicate of itself'}, status=status.HTTP_400_BAD_REQUEST)
+
+    if not Defect.objects.filter(pk=original_defect_id).exists():
+        return Response({'error': 'Original defect not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    defect.status = 'DUPLICATE'
+    defect.save(update_fields=['status'])
+
+    DuplicateDefect.objects.create(
+        original_defect_id=original_defect_id,
+        duplicate_defect_id=defect.id,
+    )
+
+    send_mail(
+        subject='Defect Marked as Duplicate',
+        message=f'Defect #{defect.id} has been marked as DUPLICATE.',
         from_email='betaTrax@test.com',
         recipient_list=[defect.tester_email]
     )

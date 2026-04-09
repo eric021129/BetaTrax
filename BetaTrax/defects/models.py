@@ -35,14 +35,31 @@ class DeveloperAndProduct(models.Model):
 
     def __str__(self):
         return f"{self.developer.name} - {self.product.product_id}"
+    
+class DuplicateDefect(models.Model):
+    original_defect_id = models.IntegerField()
+    duplicate_defect_id = models.IntegerField()
+
+    def __str__(self):
+        return f"Defect {self.duplicate_defect_id} is a duplicate of Defect {self.original_defect_id}"
+    
+class RejectedDefect(models.Model):
+    defect_id = models.IntegerField()
+    reason    = models.TextField()
+
+    def __str__(self):
+        return f"Defect {self.defect_id} was rejected: {self.reason}"
+
 
 class Defect(models.Model):
     STATUS_CHOICES = [
         ("NEW", "NEW"),
+        ("DUPLICATE", "DUPLICATE"),
         ("OPEN", "OPEN"),
         ("ASSIGNED", "ASSIGNED"),
         ("FIXED", "FIXED"),
         ("RESOLVED", "RESOLVED"),
+        ("REJECTED", "REJECTED"),
     ]
     
     SEVERITY_CHOICES = [

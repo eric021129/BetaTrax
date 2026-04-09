@@ -131,6 +131,8 @@ Required request fields for submit:
 |---|---|---|
 | GET | /<user_id>/defects | If user_id belongs to a Product Owner, list defects for owned products. Optional status filter. |
 | PATCH | /<po_id>/defects/accept/<defect_id> | NEW -> OPEN (requires severity and priority) |
+| PATCH | /<po_id>/defects/reject/<defect_id> | NEW -> REJECTED (requires reason) |
+| PATCH | /<po_id>/defects/duplicate/<defect_id> | NEW -> DUPLICATE (requires original_defect_id) |
 | PATCH | /<po_id>/defects/resolve/<defect_id> | FIXED -> RESOLVED |
 
 ### Developer Endpoints
@@ -216,6 +218,30 @@ Content-Type: application/json
 
 {
     "credential": "po-secret"
+}
+~~~
+
+### 7. Reject a defect (Product Owner)
+
+~~~http
+PATCH /po_001/defects/reject/10
+Content-Type: application/json
+
+{
+    "credential": "po-secret",
+    "reason": "Cannot reproduce this issue in supported environment"
+}
+~~~
+
+### 8. Mark a defect as duplicate (Product Owner)
+
+~~~http
+PATCH /po_001/defects/duplicate/10
+Content-Type: application/json
+
+{
+    "credential": "po-secret",
+    "original_defect_id": 3
 }
 ~~~
 

@@ -14,6 +14,8 @@ urlpatterns = [
     # Defect actions
     path('defects/submit/', views.submit_defect),
     path('<str:po_id>/defects/accept/<int:defect_id>', views.accept_defect),
+    path('<str:po_id>/defects/reject/<int:defect_id>', views.reject_defect),
+    path('<str:po_id>/defects/duplicate/<int:defect_id>', views.duplicate_defect),
     path('<str:dev_id>/defects/assign/<int:defect_id>', views.assign_defect),
     path('<str:dev_id>/defects/fix/<int:defect_id>', views.fix_defect),
     path('<str:po_id>/defects/resolve/<int:defect_id>', views.resolve_defect),
