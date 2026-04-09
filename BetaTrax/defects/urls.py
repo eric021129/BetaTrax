@@ -9,13 +9,12 @@ urlpatterns = [
     path('defects/all/', views.list_all_defects),             # GET  - all defects
 
     # Defects - product-specific views
-    path('<str:product_id>/defects/po/', views.list_po_defects),   # GET  - PO's defects
-    path('<str:product_id>/defects/dev/', views.list_dev_defects), # GET  - dev's defects
+    path('<str:user_id>/defects', views.list_user_defects),         # GET  - PO or dev defects
 
     # Defect actions
     path('defects/submit/', views.submit_defect),
-    path('defects/accept/<int:pk>/', views.accept_defect),
-    path('defects/assign/<int:pk>/', views.assign_defect),
-    path('defects/fix/<int:pk>/', views.fix_defect),
-    path('defects/resolve/<int:pk>/', views.resolve_defect),
+    path('<str:po_id>/defects/accept/<int:defect_id>', views.accept_defect),
+    path('<str:dev_id>/defects/assign/<int:defect_id>', views.assign_defect),
+    path('<str:dev_id>/defects/fix/<int:defect_id>', views.fix_defect),
+    path('<str:po_id>/defects/resolve/<int:defect_id>', views.resolve_defect),
 ]

@@ -2,8 +2,44 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
 from django.core.mail import send_mail
-from .models import Defect, Product
-from .serializers import SubmitDefectSerializer, PODefectSerializer, DeveloperDefectSerializer, ProductSerializer
+from .models import Defect, Product, ProductOwner, ProductOwnerAndProduct, Developer, DeveloperAndProduct
+from .serializers import SubmitDefectSerializer, PODefectSerializer, POListDefectSerializer, DeveloperDefectSerializer, ProductSerializer
+
+
+def _get_request_credential(request):
+    return request.data.get('credential') or request.query_params.get('credential')
+
+
+def _authenticate_product_owner(request, po_id):
+    credential = _get_request_credential(request)
+    if not credential:
+        return None, Response({'credential': 'REQUIRED'}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        product_owner = ProductOwner.objects.get(owner_id=po_id)
+    except ProductOwner.DoesNotExist:
+        return None, Response({'error': 'Product owner not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    if product_owner.credentials != credential:
+        return None, Response({'error': 'Invalid credential'}, status=status.HTTP_403_FORBIDDEN)
+
+    return product_owner, None
+
+
+def _authenticate_developer(request, dev_id):
+    credential = _get_request_credential(request)
+    if not credential:
+        return None, Response({'credential': 'REQUIRED'}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        developer = Developer.objects.get(developer_id=dev_id)
+    except Developer.DoesNotExist:
+        return None, Response({'error': 'Developer not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    if developer.credentials != credential:
+        return None, Response({'error': 'Invalid credential'}, status=status.HTTP_403_FORBIDDEN)
+
+    return developer, None
 
 
 @api_view(['POST'])
@@ -22,11 +58,25 @@ def submit_defect(request):
 
 
 @api_view(['PATCH'])
-def accept_defect(request, pk):
+def accept_defect(request, po_id, defect_id):
+    product_owner, auth_error = _authenticate_product_owner(request, po_id)
+    if auth_error:
+        return auth_error
+
     try:
-        defect = Defect.objects.get(pk=pk)
+        defect = Defect.objects.get(pk=defect_id)
     except Defect.DoesNotExist:
         return Response({'error': 'Defect not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    owns_defect_product = ProductOwnerAndProduct.objects.filter(
+        product_owner=product_owner,
+        product__product_id=defect.product_id
+    ).exists()
+    if not owns_defect_product:
+        return Response(
+            {'error': 'Defect is not associated with this product owner'},
+            status=status.HTTP_403_FORBIDDEN,
+        )
     
     if defect.status != 'NEW':
         return Response({'error': 'Defect is not in NEW status'}, status=status.HTTP_400_BAD_REQUEST)
@@ -64,87 +114,145 @@ def list_all_products(request):
 
 
 @api_view(['GET'])
-def list_po_defects(request, product_id):
-    try:
-        product = Product.objects.get(product_id=product_id)
-    except Product.DoesNotExist:
-        return Response({'error': 'Product not found'}, status=status.HTTP_404_NOT_FOUND)
+def list_po_defects(request, po_id):
+    product_owner, auth_error = _authenticate_product_owner(request, po_id)
+    if auth_error:
+        return auth_error
 
-    defects = Defect.objects.filter(status__in=['NEW', 'FIXED'], product_id=product_id)
+    product_ids = ProductOwnerAndProduct.objects.filter(
+        product_owner=product_owner
+    ).values_list('product__product_id', flat=True)
+
+    defects = Defect.objects.filter(product_id__in=product_ids)
     status_filter = request.query_params.get('status')
     if status_filter:
         defects = defects.filter(status=status_filter.upper())
-    serializer = PODefectSerializer(defects, many=True)
+
+    serializer = POListDefectSerializer(defects, many=True)
     return Response(serializer.data, status=status.HTTP_200_OK)
 
 
 @api_view(['GET'])
-def list_dev_defects(request, product_id):
-    try:
-        product = Product.objects.get(product_id=product_id)
-    except Product.DoesNotExist:
-        return Response({'error': 'Product not found'}, status=status.HTTP_404_NOT_FOUND)
+def list_dev_defects(request, dev_id):
+    developer, auth_error = _authenticate_developer(request, dev_id)
+    if auth_error:
+        return auth_error
+
+    product_ids = DeveloperAndProduct.objects.filter(
+        developer=developer
+    ).values_list('product__product_id', flat=True)
 
     defects = Defect.objects.filter(
         status__in=['OPEN', 'ASSIGNED'],
-        product_id=product_id
+        product_id__in=product_ids
     )
-    status_filter = request.query_params.get('status')
-    if status_filter:
-        defects = defects.filter(status=status_filter.upper())
+
+    serializer = DeveloperDefectSerializer(defects, many=True)
+    return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+def list_user_defects(request, user_id):
+    if ProductOwner.objects.filter(owner_id=user_id).exists():
+        product_owner, auth_error = _authenticate_product_owner(request, user_id)
+        if auth_error:
+            return auth_error
+
+        product_ids = ProductOwnerAndProduct.objects.filter(
+            product_owner=product_owner
+        ).values_list('product__product_id', flat=True)
+
+        defects = Defect.objects.filter(product_id__in=product_ids)
+        status_filter = request.data.get('status')
+        if status_filter:
+            defects = defects.filter(status=status_filter.upper())
+
+        serializer = POListDefectSerializer(defects, many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    developer, auth_error = _authenticate_developer(request, user_id)
+    if auth_error:
+        return auth_error
+
+    product_ids = DeveloperAndProduct.objects.filter(
+        developer=developer
+    ).values_list('product__product_id', flat=True)
+
+    defects = Defect.objects.filter(
+        status__in=['OPEN', 'ASSIGNED'],
+        product_id__in=product_ids
+    )
+
     serializer = DeveloperDefectSerializer(defects, many=True)
     return Response(serializer.data, status=status.HTTP_200_OK)
 
 
 @api_view(['PATCH'])
-def assign_defect(request, pk):
+def assign_defect(request, dev_id, defect_id):
+    developer, auth_error = _authenticate_developer(request, dev_id)
+    if auth_error:
+        return auth_error
+
     try:
-        defect = Defect.objects.get(pk=pk)
+        defect = Defect.objects.get(pk=defect_id)
     except Defect.DoesNotExist:
         return Response({'error': 'Defect not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    is_associated = DeveloperAndProduct.objects.filter(
+        developer=developer,
+        product__product_id=defect.product_id,
+    ).exists()
+    if not is_associated:
+        return Response(
+            {'error': 'Defect is not associated with this developer'},
+            status=status.HTTP_403_FORBIDDEN,
+        )
 
     if defect.status != 'OPEN':
         return Response({'error': 'Defect is not in OPEN status'}, status=status.HTTP_400_BAD_REQUEST)
 
-    dev_id = request.data.get('assigned_to')
-    if not dev_id:
-        return Response({'assigned_to': 'REQUIRED'}, status=status.HTTP_400_BAD_REQUEST)
+    defect.assigned_to = dev_id
+    defect.status = 'ASSIGNED'
+    defect.save(update_fields=['assigned_to', 'status'])
 
-    if not Product.objects.filter(developer=dev_id, product_id=defect.product_id).exists():
-        return Response({'error': 'Developer is not assigned to this product'}, status=status.HTTP_403_FORBIDDEN)
-    
-    serializer = DeveloperDefectSerializer(defect, data=request.data, partial=True)
-    if serializer.is_valid():
-        serializer.save(status='ASSIGNED')
-        defect.refresh_from_db()
-        send_mail(
-            subject='Defect Assigned',
-            message=f'Defect #{defect.id} has been assigned to {defect.assigned_to}.',
-            from_email='betaTrax@test.com',
-            recipient_list=[defect.tester_email]
-        )
-        return Response(serializer.data, status=status.HTTP_200_OK)
-    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    send_mail(
+        subject='Defect Assigned',
+        message=f'Defect #{defect.id} has been assigned to {defect.assigned_to}.',
+        from_email='betaTrax@test.com',
+        recipient_list=[defect.tester_email]
+    )
+    return Response(DeveloperDefectSerializer(defect).data, status=status.HTTP_200_OK)
 
 
 @api_view(['PATCH'])
-def fix_defect(request, pk):
+def fix_defect(request, dev_id, defect_id):
+    developer, auth_error = _authenticate_developer(request, dev_id)
+    if auth_error:
+        return auth_error
+
     try:
-        defect = Defect.objects.get(pk=pk)
+        defect = Defect.objects.get(pk=defect_id)
     except Defect.DoesNotExist:
         return Response({'error': 'Defect not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    is_associated = DeveloperAndProduct.objects.filter(
+        developer=developer,
+        product__product_id=defect.product_id,
+    ).exists()
+    if not is_associated:
+        return Response(
+            {'error': 'Defect is not associated with this developer'},
+            status=status.HTTP_403_FORBIDDEN,
+        )
 
     if defect.status != 'ASSIGNED':
         return Response({'error': 'Defect is not in ASSIGNED status'}, status=status.HTTP_400_BAD_REQUEST)
 
-    dev_id = request.data.get('dev_id')
-    if not dev_id:
-        return Response({'dev_id': 'REQUIRED'}, status=status.HTTP_400_BAD_REQUEST)
     if defect.assigned_to != dev_id:
         return Response({'error': 'Only the assigned developer can fix this defect'}, status=status.HTTP_403_FORBIDDEN)
     
     defect.status = 'FIXED'
-    defect.save()
+    defect.save(update_fields=['status'])
     
     send_mail(
         subject='Defect Fixed',
@@ -156,17 +264,31 @@ def fix_defect(request, pk):
 
 
 @api_view(['PATCH'])
-def resolve_defect(request, pk):
+def resolve_defect(request, po_id, defect_id):
+    product_owner, auth_error = _authenticate_product_owner(request, po_id)
+    if auth_error:
+        return auth_error
+
     try:
-        defect = Defect.objects.get(pk=pk)
+        defect = Defect.objects.get(pk=defect_id)
     except Defect.DoesNotExist:
         return Response({'error': 'Defect not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    owns_defect_product = ProductOwnerAndProduct.objects.filter(
+        product_owner=product_owner,
+        product__product_id=defect.product_id,
+    ).exists()
+    if not owns_defect_product:
+        return Response(
+            {'error': 'Defect is not associated with this product owner'},
+            status=status.HTTP_403_FORBIDDEN,
+        )
     
     if defect.status != 'FIXED':
         return Response({'error': 'Defect is not in FIXED status'}, status=status.HTTP_400_BAD_REQUEST)
     
     defect.status = 'RESOLVED'
-    defect.save()
+    defect.save(update_fields=['status'])
     
     send_mail(
         subject='Defect Resolved',

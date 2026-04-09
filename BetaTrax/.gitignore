@@ -1,7 +1,8 @@
-__pycache__/
+__pycache__
 *.pyc
 db.sqlite3
-myworld/
-venv/
+myworld
+venv
 .env
-.vscode/
+.vscode
+migrations

@@ -4,33 +4,59 @@ from django.utils import timezone
 
 class Product(models.Model):
     product_id = models.CharField(max_length=50, primary_key=True)
-    owner      = models.CharField(max_length=100, unique=True)
-    developer  = models.CharField(max_length=100)
 
     def __str__(self):
-        return f"{self.product_id} (owner: {self.owner})"
+        return f"{self.product_id}"
+    
+class Developer(models.Model):
+    developer_id = models.CharField(max_length=100, primary_key=True)
+    name         = models.CharField(max_length=100)
+    credentials   = models.CharField(max_length=100)
+    def __str__(self):
+        return f"{self.name} (ID: {self.developer_id})"
+    
+class ProductOwner(models.Model):
+    owner_id = models.CharField(max_length=100, primary_key=True)
+    name     = models.CharField(max_length=100)
+    credentials   = models.CharField(max_length=100)
+    def __str__(self):
+        return f"{self.name} (ID: {self.owner_id})"
+    
+class ProductOwnerAndProduct(models.Model):
+    product_owner = models.ForeignKey(ProductOwner, on_delete=models.CASCADE)
+    product       = models.ForeignKey(Product, on_delete=models.CASCADE)
+
+    def __str__(self):
+        return f"{self.product_owner.name} - {self.product.product_id}"
+    
+class DeveloperAndProduct(models.Model):
+    developer = models.ForeignKey(Developer, on_delete=models.CASCADE)
+    product   = models.ForeignKey(Product, on_delete=models.CASCADE)
+
+    def __str__(self):
+        return f"{self.developer.name} - {self.product.product_id}"
 
 class Defect(models.Model):
     STATUS_CHOICES = [
-        ("NEW", "New"),
-        ("OPEN", "Open"),
-        ("ASSIGNED", "Assigned"),
-        ("FIXED", "Fixed"),
-        ("RESOLVED", "Resolved"),
+        ("NEW", "NEW"),
+        ("OPEN", "OPEN"),
+        ("ASSIGNED", "ASSIGNED"),
+        ("FIXED", "FIXED"),
+        ("RESOLVED", "RESOLVED"),
     ]
     
     SEVERITY_CHOICES = [
-        ("LOW", "Low"),
-        ("MINOR", "Minor"),
-        ("MAJOR", "Major"),
-        ("CRIT", "Critical"),
+        ("LOW", "LOW"),
+        ("MINOR", "MINOR"),
+        ("MAJOR", "MAJOR"),
+        ("CRIT", "CRIT"),
     ]
     
     PRIORITY_CHOICES = [
-        ("LOW", "Low"),
-        ("MEDIUM", "Medium"),
-        ("HIGH", "High"),
-        ("CRIT", "Critical"),
+        ("LOW", "LOW"),
+        ("MEDIUM", "MEDIUM"),
+        ("HIGH", "HIGH"),
+        ("CRIT", "CRIT"),
     ]
 
     product_id   = models.CharField(max_length=50)
@@ -41,7 +67,6 @@ class Defect(models.Model):
     title        = models.CharField(max_length=50)
     description  = models.TextField()
     steps        = models.TextField()
-    tester_id    = models.CharField(max_length=100)
     tester_email = models.EmailField(blank=True)
     created_at = models.DateTimeField(blank=True, default=timezone.now)
     assigned_to  = models.CharField(max_length=100, blank=True)
