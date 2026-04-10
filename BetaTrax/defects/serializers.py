@@ -1,10 +1,16 @@
 from rest_framework import serializers
-from .models import Defect, Product
+from .models import Defect, Product, Comment
 
 class ProductSerializer(serializers.ModelSerializer):
     class Meta:
         model = Product
-        fields = ['product_id']
+        fields = ['product_id', 'name', 'version']
+
+class CommentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Comment
+        fields = ['id', 'author_id', 'text', 'created_at']
+        read_only_fields = ['id', 'created_at']
 
 class SubmitDefectSerializer(serializers.ModelSerializer):
     class Meta:

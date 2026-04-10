@@ -19,4 +19,12 @@ urlpatterns = [
     path('<str:dev_id>/defects/assign/<int:defect_id>', views.assign_defect),
     path('<str:dev_id>/defects/fix/<int:defect_id>', views.fix_defect),
     path('<str:po_id>/defects/resolve/<int:defect_id>', views.resolve_defect),
+
+    # PBI-13: Product registration
+    path('<str:po_id>/products/create/', views.create_product),
+    path('<str:po_id>/products/<str:product_id>/assign-developer/', views.assign_developer_to_product),
+
+    # PBI-11: Comments
+    path('<str:user_id>/defects/<int:defect_id>/comments/', views.add_comment),
+    path('defects/<int:defect_id>/comments/', views.list_comments),
 ]

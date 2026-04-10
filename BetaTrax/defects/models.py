@@ -4,6 +4,8 @@ from django.utils import timezone
 
 class Product(models.Model):
     product_id = models.CharField(max_length=50, primary_key=True)
+    name       = models.CharField(max_length=100, blank=True)
+    version    = models.CharField(max_length=20, blank=True)
 
     def __str__(self):
         return f"{self.product_id}"
@@ -91,3 +93,13 @@ class Defect(models.Model):
 
     def __str__(self):
         return f"Defect {self.id} - {self.title}"
+
+
+class Comment(models.Model):
+    defect     = models.ForeignKey(Defect, on_delete=models.CASCADE, related_name='comments')
+    author_id  = models.CharField(max_length=100)
+    text       = models.TextField()
+    created_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self):
+        return f"Comment by {self.author_id} on Defect {self.defect_id}"

@@ -2,8 +2,8 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
 from django.core.mail import send_mail
-from .models import Defect, Product, ProductOwner, ProductOwnerAndProduct, Developer, DeveloperAndProduct, DuplicateDefect, RejectedDefect
-from .serializers import SubmitDefectSerializer, PODefectSerializer, POListDefectSerializer, DeveloperDefectSerializer, ProductSerializer
+from .models import Defect, Product, ProductOwner, ProductOwnerAndProduct, Developer, DeveloperAndProduct, DuplicateDefect, RejectedDefect, Comment
+from .serializers import SubmitDefectSerializer, PODefectSerializer, POListDefectSerializer, DeveloperDefectSerializer, ProductSerializer, CommentSerializer
 
 
 def _get_request_credential(request):
@@ -381,3 +381,103 @@ def duplicate_defect(request, po_id, defect_id):
         recipient_list=[defect.tester_email]
     )
     return Response(PODefectSerializer(defect).data, status=status.HTTP_200_OK)
+
+
+# PBI-13: Product Registration by Product Owner
+@api_view(['POST'])
+def create_product(request, po_id):
+    product_owner, auth_error = _authenticate_product_owner(request, po_id)
+    if auth_error:
+        return auth_error
+
+    serializer = ProductSerializer(data=request.data)
+    if serializer.is_valid():
+        product = serializer.save()
+        ProductOwnerAndProduct.objects.create(product_owner=product_owner, product=product)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(['POST'])
+def assign_developer_to_product(request, po_id, product_id):
+    product_owner, auth_error = _authenticate_product_owner(request, po_id)
+    if auth_error:
+        return auth_error
+
+    try:
+        product = Product.objects.get(pk=product_id)
+    except Product.DoesNotExist:
+        return Response({'error': 'Product not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    owns_product = ProductOwnerAndProduct.objects.filter(
+        product_owner=product_owner, product=product
+    ).exists()
+    if not owns_product:
+        return Response({'error': 'You do not own this product'}, status=status.HTTP_403_FORBIDDEN)
+
+    dev_id = request.data.get('developer_id')
+    if not dev_id:
+        return Response({'developer_id': 'REQUIRED'}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        developer = Developer.objects.get(developer_id=dev_id)
+    except Developer.DoesNotExist:
+        return Response({'error': 'Developer not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    if DeveloperAndProduct.objects.filter(developer=developer, product=product).exists():
+        return Response({'error': 'Developer already assigned to this product'}, status=status.HTTP_400_BAD_REQUEST)
+
+    DeveloperAndProduct.objects.create(developer=developer, product=product)
+    return Response({'message': f'Developer {dev_id} assigned to product {product_id}'}, status=status.HTTP_200_OK)
+
+
+# PBI-11: Add Comment to Defect
+@api_view(['POST'])
+def add_comment(request, user_id, defect_id):
+    # Determine if the user is a PO or Developer and authenticate
+    is_po = ProductOwner.objects.filter(owner_id=user_id).exists()
+    is_dev = Developer.objects.filter(developer_id=user_id).exists()
+
+    if not is_po and not is_dev:
+        return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    try:
+        defect = Defect.objects.get(pk=defect_id)
+    except Defect.DoesNotExist:
+        return Response({'error': 'Defect not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    if is_po:
+        user, auth_error = _authenticate_product_owner(request, user_id)
+        if auth_error:
+            return auth_error
+        is_associated = ProductOwnerAndProduct.objects.filter(
+            product_owner=user, product__product_id=defect.product_id
+        ).exists()
+    else:
+        user, auth_error = _authenticate_developer(request, user_id)
+        if auth_error:
+            return auth_error
+        is_associated = DeveloperAndProduct.objects.filter(
+            developer=user, product__product_id=defect.product_id
+        ).exists()
+
+    if not is_associated:
+        return Response({'error': 'You are not associated with this product'}, status=status.HTTP_403_FORBIDDEN)
+
+    text = request.data.get('text')
+    if not text or not str(text).strip():
+        return Response({'text': 'REQUIRED'}, status=status.HTTP_400_BAD_REQUEST)
+
+    comment = Comment.objects.create(defect=defect, author_id=user_id, text=str(text).strip())
+    return Response(CommentSerializer(comment).data, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET'])
+def list_comments(request, defect_id):
+    try:
+        defect = Defect.objects.get(pk=defect_id)
+    except Defect.DoesNotExist:
+        return Response({'error': 'Defect not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    comments = defect.comments.order_by('created_at')
+    return Response(CommentSerializer(comments, many=True).data, status=status.HTTP_200_OK)
