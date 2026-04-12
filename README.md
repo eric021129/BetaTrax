@@ -30,6 +30,7 @@ conda activate betaTrax
 
 ~~~bash
 conda install anaconda::django conda-forge::djangorestframework
+pip install djangorestframework
 ~~~
 
 4. Run migrations
@@ -37,8 +38,6 @@ conda install anaconda::django conda-forge::djangorestframework
 ~~~bash
 python manage.py makemigrations
 python manage.py migrate
-python manage.py makemigrations defects
-python manage.py migrate defects
 ~~~
 
 5. Start the server
@@ -54,30 +53,46 @@ python manage.py runserver
 
 ## REST API Guide
 
-Base URL: http://127.0.0.1:8000
+Base URL: `http://127.0.0.1:8000`
 
-### Authentication Model
+### Authentication
 
-This project uses simple credential checks for Product Owner and Developer routes.
+This project uses **Token-based authentication** (Django REST Framework `authtoken`).
 
-- Any route containing <po_id>, <dev_id>, or <user_id> requires a credential value.
-- For GET requests, send credential in query params.
-- For PATCH requests, send credential in the JSON body.
-- If credential is missing, API returns 400 with {"credential": "REQUIRED"}.
-- If credential is wrong, API returns 403 with {"error": "Invalid credential"}.
-
-Examples:
+1. Log in via `POST /auth/login/` with your username and password
+2. You will receive a token in the response
+3. Include the token in the `Authorization` header for all subsequent requests:
 
 ~~~text
-PATCH /dev_001/defects/fix/10
-{
-    "credential": "dev-secret"
-}
+Authorization: Token <your_token_here>
 ~~~
+
+If the token is missing or invalid, the API returns `401 Unauthorized` or `403 Forbidden`.
+
+### Roles
+
+| Role | Who |
+|---|---|
+| Product Owner | Evaluates, accepts, rejects, resolves, reopens defects. Creates and manages products. |
+| Developer | Assigns, fixes, and marks defects as cannot reproduce. |
+| Tester | Submits defect reports. |
+
+Users and roles are created via the Django admin panel at `http://127.0.0.1:8000/admin/`.
+
+---
 
 ### Defect Lifecycle
 
-NEW -> OPEN -> ASSIGNED -> FIXED -> RESOLVED
+~~~
+NEW → OPEN → ASSIGNED → FIXED → RESOLVED
+                ↓
+         CANNOT REPRODUCE
+
+NEW → REJECTED
+NEW → DUPLICATE
+
+FIXED → OPEN (reopen)
+~~~
 
 ### Valid Enum Values
 
@@ -87,6 +102,9 @@ Status values:
 - ASSIGNED
 - FIXED
 - RESOLVED
+- REJECTED
+- DUPLICATE
+- CANNOT REPRODUCE
 
 Severity values:
 - LOW
@@ -104,53 +122,85 @@ Priority values:
 
 ## Endpoints
 
-### Public Read Endpoints
+### Authentication
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | /products/all/ | List all products |
-| GET | /defects/all/ | List all defects |
+| POST | /auth/login/ | Log in and receive an auth token |
 
-### Defect Submission
+### Product Endpoints
 
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | /defects/submit/ | Submit a new defect. Status is set to NEW automatically. |
+| Method | Endpoint | Who | Description |
+|---|---|---|---|
+| GET | /products/ | PO, Developer | List all products |
+| POST | /products/create/ | PO | Create a new product |
 
-Required request fields for submit:
-- product_id
-- version
-- title
-- description
-- steps
-- tester_email
+### Defect Endpoints
 
-### Product Owner Endpoints
+| Method | Endpoint | Who | Description |
+|---|---|---|---|
+| POST | /defects/submit/ | Tester | Submit a new defect (status set to NEW) |
+| GET | /defects/ | PO, Developer | List all defects. Optional `?status=` filter |
+| GET | /defects/\<status\>/ | PO, Developer | List defects filtered by status |
+| PATCH | /defects/\<id\>/accept/ | PO | NEW → OPEN (requires severity and priority) |
+| PATCH | /defects/\<id\>/reject/ | PO | NEW → REJECTED (requires reason) |
+| PATCH | /defects/\<id\>/duplicate/ | PO | NEW → DUPLICATE (requires parent_defect_id) |
+| PATCH | /defects/\<id\>/assign/ | Developer | OPEN → ASSIGNED |
+| PATCH | /defects/\<id\>/fix/ | Developer | ASSIGNED → FIXED (only assigned developer) |
+| PATCH | /defects/\<id\>/cannot-reproduce/ | Developer | ASSIGNED → CANNOT REPRODUCE (only assigned developer) |
+| PATCH | /defects/\<id\>/resolve/ | PO | FIXED → RESOLVED |
+| PATCH | /defects/\<id\>/reopen/ | PO | FIXED → OPEN |
 
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | /<user_id>/defects | If user_id belongs to a Product Owner, list defects for owned products. Optional status filter. |
-| PATCH | /<po_id>/defects/accept/<defect_id> | NEW -> OPEN (requires severity and priority) |
-| PATCH | /<po_id>/defects/reject/<defect_id> | NEW -> REJECTED (requires reason) |
-| PATCH | /<po_id>/defects/duplicate/<defect_id> | NEW -> DUPLICATE (requires original_defect_id) |
-| PATCH | /<po_id>/defects/resolve/<defect_id> | FIXED -> RESOLVED |
+### Comment Endpoints
 
-### Developer Endpoints
-
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | /<user_id>/defects | If user_id belongs to a Developer, list OPEN and ASSIGNED defects for associated products |
-| PATCH | /<dev_id>/defects/assign/<defect_id> | OPEN -> ASSIGNED and sets assigned_to to dev_id from URL |
-| PATCH | /<dev_id>/defects/fix/<defect_id> | ASSIGNED -> FIXED (only assigned developer can fix) |
+| Method | Endpoint | Who | Description |
+|---|---|---|---|
+| GET | /defects/\<id\>/comments/ | PO, Developer | List all comments on a defect in chronological order |
+| POST | /defects/\<id\>/comments/ | PO, Developer | Add a comment to a defect |
 
 ---
 
 ## Request Examples
 
-### 1. Submit a defect
+### 1. Login
+
+~~~http
+POST /auth/login/
+Content-Type: application/json
+
+{
+    "username": "alice",
+    "password": "password123"
+}
+~~~
+
+Response:
+~~~json
+{
+    "token": "abc123...",
+    "role": "product_owner"
+}
+~~~
+
+### 2. Create a Product (Product Owner)
+
+~~~http
+POST /products/create/
+Authorization: Token <token>
+Content-Type: application/json
+
+{
+    "product_id": "P-100",
+    "name": "My App",
+    "version": "1.0"
+}
+~~~
+
+### 3. Submit a Defect (Tester)
 
 ~~~http
 POST /defects/submit/
+Authorization: Token <token>
 Content-Type: application/json
 
 {
@@ -163,86 +213,95 @@ Content-Type: application/json
 }
 ~~~
 
-### 2. List defects for a Product Owner
+### 4. Accept a Defect (Product Owner)
 
 ~~~http
-GET /po_001/defects/
+PATCH /defects/10/accept/
+Authorization: Token <token>
 Content-Type: application/json
 
 {
-    "credential": "po-secret",
-    "status": <optional: NEW, FIXED, OPEN, RESOLVED, ASSIGNED>
-}
-~~~
-
-### 3. Accept a defect (Product Owner)
-
-~~~http
-PATCH /po_001/defects/accept/10
-Content-Type: application/json
-
-{
-    "credential": "po-secret",
     "severity": "MAJOR",
     "priority": "HIGH"
 }
 ~~~
 
-### 4. Assign a defect (Developer)
+### 5. Reject a Defect (Product Owner)
 
 ~~~http
-PATCH /dev_001/defects/assign/10
+PATCH /defects/10/reject/
+Authorization: Token <token>
 Content-Type: application/json
 
 {
-    "credential": "dev-secret"
+    "reason": "Cannot reproduce in supported environment"
 }
 ~~~
 
-### 5. Fix a defect (Developer)
+### 6. Mark as Duplicate (Product Owner)
 
 ~~~http
-PATCH /dev_001/defects/fix/10
+PATCH /defects/10/duplicate/
+Authorization: Token <token>
 Content-Type: application/json
 
 {
-    "credential": "dev-secret"
+    "parent_defect_id": 3
 }
 ~~~
 
-### 6. Resolve a defect (Product Owner)
+### 7. Assign a Defect (Developer)
 
 ~~~http
-PATCH /po_001/defects/resolve/10
+PATCH /defects/10/assign/
+Authorization: Token <token>
+~~~
+
+### 8. Fix a Defect (Developer)
+
+~~~http
+PATCH /defects/10/fix/
+Authorization: Token <token>
+~~~
+
+### 9. Mark as Cannot Reproduce (Developer)
+
+~~~http
+PATCH /defects/10/cannot-reproduce/
+Authorization: Token <token>
+~~~
+
+### 10. Resolve a Defect (Product Owner)
+
+~~~http
+PATCH /defects/10/resolve/
+Authorization: Token <token>
+~~~
+
+### 11. Reopen a Defect (Product Owner)
+
+~~~http
+PATCH /defects/10/reopen/
+Authorization: Token <token>
+~~~
+
+### 12. Add a Comment (Product Owner or Developer)
+
+~~~http
+POST /defects/10/comments/
+Authorization: Token <token>
 Content-Type: application/json
 
 {
-    "credential": "po-secret"
+    "text": "Investigated and confirmed the issue exists on version 1.0"
 }
 ~~~
 
-### 7. Reject a defect (Product Owner)
+### 13. List Comments on a Defect
 
 ~~~http
-PATCH /po_001/defects/reject/10
-Content-Type: application/json
-
-{
-    "credential": "po-secret",
-    "reason": "Cannot reproduce this issue in supported environment"
-}
-~~~
-
-### 8. Mark a defect as duplicate (Product Owner)
-
-~~~http
-PATCH /po_001/defects/duplicate/10
-Content-Type: application/json
-
-{
-    "credential": "po-secret",
-    "original_defect_id": 3
-}
+GET /defects/10/comments/
+Authorization: Token <token>
 ~~~
 
 ---
@@ -253,8 +312,9 @@ Content-Type: application/json
 |---|---|
 | 200 | Success |
 | 201 | Created |
-| 400 | Bad request |
-| 403 | Forbidden (invalid credential or unauthorized association) |
+| 400 | Bad request (missing or invalid fields) |
+| 401 | Unauthorized (missing token) |
+| 403 | Forbidden (wrong role or not associated with product) |
 | 404 | Not found |
 | 405 | Method not allowed |
 
@@ -262,5 +322,7 @@ Content-Type: application/json
 
 ## Notes
 
-- Product, Product Owner, Developer, and association records should be created in admin before testing role-based endpoints.
-- Defect notifications are sent using Django send_mail configuration.
+- Users (Product Owner, Developer, Tester) and their product associations must be created via the Django admin panel before using role-based endpoints.
+- Email notifications are sent to the Tester on every status change if a `tester_email` was provided on submission.
+- For duplicate defects, testers of linked duplicates are also notified when the parent defect's status changes.
+- Emails are configured via Django's `send_mail` — set up `EMAIL_BACKEND` in `settings.py` accordingly.
