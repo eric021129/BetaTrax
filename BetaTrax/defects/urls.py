@@ -2,29 +2,26 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    # Auth
+    path('auth/login/', views.login),
+
     # Products
-    path('products/all/', views.list_all_products),
+    path('products/', views.list_all_products),
+    path('products/create/', views.create_product),
 
-    # Defects - admin view
-    path('defects/all/', views.list_all_defects),             # GET  - all defects
-
-    # Defects - product-specific views
-    path('<str:user_id>/defects', views.list_user_defects),         # GET  - PO or dev defects
-
-    # Defect actions
+    # Defects - actions
     path('defects/submit/', views.submit_defect),
-    path('<str:po_id>/defects/accept/<int:defect_id>', views.accept_defect),
-    path('<str:po_id>/defects/reject/<int:defect_id>', views.reject_defect),
-    path('<str:po_id>/defects/duplicate/<int:defect_id>', views.duplicate_defect),
-    path('<str:dev_id>/defects/assign/<int:defect_id>', views.assign_defect),
-    path('<str:dev_id>/defects/fix/<int:defect_id>', views.fix_defect),
-    path('<str:po_id>/defects/resolve/<int:defect_id>', views.resolve_defect),
+    path('defects/<int:defect_id>/accept/', views.accept_defect),
+    path('defects/<int:defect_id>/reject/', views.reject_defect),
+    path('defects/<int:defect_id>/duplicate/', views.duplicate_defect),
+    path('defects/<int:defect_id>/assign/', views.assign_defect),
+    path('defects/<int:defect_id>/fix/', views.fix_defect),
+    path('defects/<int:defect_id>/resolve/', views.resolve_defect),
+    path('defects/<int:defect_id>/cannot-reproduce/', views.cannot_reproduce_defect),
+    path('defects/<int:defect_id>/reopen/', views.reopen_defect),
+    path('defects/<int:defect_id>/comments/', views.comments),
 
-    # PBI-13: Product registration
-    path('<str:po_id>/products/create/', views.create_product),
-    path('<str:po_id>/products/<str:product_id>/assign-developer/', views.assign_developer_to_product),
-
-    # PBI-11: Comments
-    path('<str:user_id>/defects/<int:defect_id>/comments/', views.add_comment),
-    path('defects/<int:defect_id>/comments/', views.list_comments),
+    # Defects - listing
+    path('defects/', views.list_all_defects),
+    path('defects/<str:status_filter>/', views.list_defects_by_status),
 ]
