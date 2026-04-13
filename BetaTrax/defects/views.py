@@ -299,13 +299,13 @@ def reopen_defect(request, defect_id):
     if defect.status != 'FIXED':
         return Response({'error': 'Defect is not in FIXED status'}, status=status.HTTP_400_BAD_REQUEST)
 
-    defect.status = 'OPEN'
+    defect.status = 'REOPEN'
     defect.assigned_to = ''
     defect.save(update_fields=['status', 'assigned_to'])
 
-    notify_tester(defect, 'OPEN')
-    notify_duplicate_testers(defect, 'OPEN')
-    cascade_status_to_duplicates(defect, 'OPEN')
+    notify_tester(defect, 'REOPEN')
+    notify_duplicate_testers(defect, 'REOPEN')
+    cascade_status_to_duplicates(defect, 'REOPEN')
 
     return Response(PODefectSerializer(defect).data, status=status.HTTP_200_OK)
 

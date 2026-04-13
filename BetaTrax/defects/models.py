@@ -72,6 +72,7 @@ class Defect(models.Model):
         ("RESOLVED", "RESOLVED"),
         ("REJECTED", "REJECTED"),
         ("CANNOT REPRODUCE", "CANNOT REPRODUCE"),
+        ("REOPEN", "REOPEN"),
     ]
 
     SEVERITY_CHOICES = [
