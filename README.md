@@ -30,30 +30,60 @@ conda activate betaTrax
 
 ~~~bash
 conda install anaconda::django conda-forge::djangorestframework
-pip install djangorestframework
+pip install djangorestframework django-pgschemas django-tenants
+# in case you don't have postgresql installed install with: sudo apt install postgresql
 ~~~
 
-4. Run migrations
+4. Postgresql databse creation
+~~~bash
+sudo -u postgres psql
+CREATE USER username WITH PASSWORD 'password';
+CREATE DATABASE databasename WITH OWNER username;
+~~~
+5. Run shared migrations (fresh DB bootstrap)
 
 ~~~bash
-python manage.py makemigrations
-python manage.py migrate
+python manage.py migrate_schemas --shared
 ~~~
 
-5. Start the server
+6. Create first tenant (schema + domain)
+
+~~~bash
+python manage.py create_sample_tenant --schema tenant1 --name "Tenant One" --domain tenant1.localhost
+~~~
+
+7. Create tenant admin user
+
+~~~bash
+python manage.py create_tenant_superuser --schema tenant1 --username admin1 --email admin1@example.com
+~~~
+
+8. Start the server
 
 ~~~bash
 python manage.py runserver
 ~~~
 
-6. Access the API
-- http://127.0.0.1:8000
+9. Access tenant admin and API
+- http://tenant1.localhost:8000/admin/
+- http://tenant1.localhost:8000
+
+10. (Optional) Create a second tenant
+
+~~~bash
+python manage.py create_sample_tenant --schema tenant2 --name "Tenant Two" --domain tenant2.localhost
+python manage.py create_tenant_superuser --schema tenant2 --username admin2 --email admin2@example.com
+~~~
+
+Use these URLs for the second tenant:
+- http://tenant2.localhost:8000/admin/
+- http://tenant2.localhost:8000
 
 ---
 
 ## REST API Guide
 
-Base URL: `http://127.0.0.1:8000`
+Base URL: `http://tenant1.localhost:8000` (replace tenant1 with your tenant domain)
 
 ### Authentication
 
@@ -77,7 +107,7 @@ If the token is missing or invalid, the API returns `401 Unauthorized` or `403 F
 | Developer | Assigns, fixes, and marks defects as cannot reproduce. |
 | Tester | Submits defect reports. |
 
-Users and roles are created via the Django admin panel at `http://127.0.0.1:8000/admin/`.
+Users and roles are created via the Django admin panel at `http://tenant1.localhost:8000/admin/`.
 
 ---
 
@@ -122,11 +152,34 @@ Priority values:
 
 ## Endpoints
 
+### Multi-tenant Endpoint Usage
+
+- Endpoint paths are the same for every tenant.
+- Tenant context is selected by domain/host, not by URL path prefix.
+- Log in on each tenant domain separately and use that tenant token for subsequent calls.
+
+Examples:
+- `http://tenant1.localhost:8000/products/`
+- `http://tenant2.localhost:8000/products/`
+
+If you test against `127.0.0.1`, include a Host header:
+
+~~~bash
+curl -H "Host: tenant1.localhost" http://127.0.0.1:8000/products/
+curl -H "Host: tenant2.localhost" http://127.0.0.1:8000/products/
+~~~
+
 ### Authentication
 
 | Method | Endpoint | Description |
 |---|---|---|
 | POST | /auth/login/ | Log in and receive an auth token |
+
+Tenant host examples:
+
+| Tenant 1 | Tenant 2 |
+|---|---|
+| `POST http://tenant1.localhost:8000/auth/login/` | `POST http://tenant2.localhost:8000/auth/login/` |
 
 ### Product Endpoints
 
@@ -134,6 +187,13 @@ Priority values:
 |---|---|---|---|
 | GET | /products/ | PO, Developer | List all products |
 | POST | /products/create/ | PO | Create a new product |
+
+Tenant host examples:
+
+| Tenant 1 | Tenant 2 |
+|---|---|
+| `GET http://tenant1.localhost:8000/products/` | `GET http://tenant2.localhost:8000/products/` |
+| `POST http://tenant1.localhost:8000/products/create/` | `POST http://tenant2.localhost:8000/products/create/` |
 
 ### Defect Endpoints
 
@@ -150,6 +210,14 @@ Priority values:
 | PATCH | /defects/\<id\>/cannot-reproduce/ | Developer | ASSIGNED → CANNOT REPRODUCE (only assigned developer) |
 | PATCH | /defects/\<id\>/resolve/ | PO | FIXED → RESOLVED |
 | PATCH | /defects/\<id\>/reopen/ | PO | FIXED → OPEN |
+
+Tenant host examples:
+
+| Tenant 1 | Tenant 2 |
+|---|---|
+| `GET http://tenant1.localhost:8000/defects/` | `GET http://tenant2.localhost:8000/defects/` |
+| `GET http://tenant1.localhost:8000/defects/OPEN/` | `GET http://tenant2.localhost:8000/defects/OPEN/` |
+| `POST http://tenant1.localhost:8000/defects/submit/` | `POST http://tenant2.localhost:8000/defects/submit/` |
 
 ### Comment Endpoints
 
