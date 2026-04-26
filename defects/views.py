@@ -153,6 +153,10 @@ def create_product(request):
 
     if not product_id:
         return Response({'product_id': 'REQUIRED'}, status=status.HTTP_400_BAD_REQUEST)
+    if not name:
+        return Response({'name': 'REQUIRED'}, status=status.HTTP_400_BAD_REQUEST)
+    if not version:
+        return Response({'version': 'REQUIRED'}, status=status.HTTP_400_BAD_REQUEST)
 
     if Product.objects.filter(product_id=product_id).exists():
         return Response({'error': 'Product already exists'}, status=status.HTTP_400_BAD_REQUEST)
@@ -177,9 +181,6 @@ def list_all_defects(request):
         return Response({'error': 'Only Product Owners and Developers can list defects'}, status=status.HTTP_403_FORBIDDEN)
 
     defects = Defect.objects.all()
-    status_filter = request.query_params.get('status') or request.data.get('status')
-    if status_filter:
-        defects = defects.filter(status=status_filter.upper())
     serializer = PODefectSerializer(defects, many=True)
     return Response(serializer.data, status=status.HTTP_200_OK)
 

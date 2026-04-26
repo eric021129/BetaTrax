@@ -616,6 +616,8 @@ components:
           minLength: 1
       required:
       - product_id
+      - name
+      - version
     DeveloperDefect:
       type: object
       properties:
@@ -908,9 +910,6 @@ components:
           type: string
           format: email
           maxLength: 254
-        created_at:
-          type: string
-          format: date-time
       required:
       - description
       - product_id
