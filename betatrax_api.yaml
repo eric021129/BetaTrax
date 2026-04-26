@@ -1,0 +1,925 @@
+openapi: 3.0.3
+info:
+  title: BetaTrax API
+  version: 2.0.0
+  description: Multi-tenant defect tracking API for BetaTrax — Release 2.
+paths:
+  /auth/login/:
+    post:
+      operationId: auth_login_create
+      description: Authenticate a user with username/password and return a token plus
+        the user role (`product_owner`, `developer`, `tester`, or `unknown`). No authentication
+        required.
+      summary: User login
+      tags:
+      - Authentication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LoginRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LoginRequestRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+          description: ''
+        '400':
+          description: Username or password missing
+        '403':
+          description: Invalid credentials
+  /defects/:
+    get:
+      operationId: defects_list
+      description: Retrieve all defects. Accessible to Product Owners and Developers.
+      summary: List all defects
+      tags:
+      - Defects
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PODefect'
+          description: ''
+        '403':
+          description: Only Product Owners and Developers can list defects
+  /defects/{defect_id}/accept/:
+    patch:
+      operationId: defects_accept_partial_update
+      description: Product Owner accepts a defect that is currently in NEW status.
+        Severity and priority must be supplied. Status changes to OPEN. Tester is
+        notified by email.
+      summary: Accept a defect (PO)
+      parameters:
+      - in: path
+        name: defect_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Defects
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedAcceptDefectRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedAcceptDefectRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedAcceptDefectRequestRequest'
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PODefect'
+          description: ''
+        '400':
+          description: Defect not in NEW status, or severity/priority missing
+        '403':
+          description: Only PO can accept; or PO does not own the product
+        '404':
+          description: Defect not found
+  /defects/{defect_id}/assign/:
+    patch:
+      operationId: defects_assign_partial_update
+      description: Developer claims an OPEN defect, assigning it to themselves. Status
+        changes to ASSIGNED.
+      summary: Assign a defect to self (Developer)
+      parameters:
+      - in: path
+        name: defect_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Defects
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeveloperDefect'
+          description: ''
+        '400':
+          description: Defect not in OPEN status
+        '403':
+          description: Only developers can assign; or developer not associated with
+            the product
+        '404':
+          description: Defect not found
+  /defects/{defect_id}/cannot-reproduce/:
+    patch:
+      operationId: defects_cannot_reproduce_partial_update
+      description: Assigned developer marks a defect as CANNOT REPRODUCE. Status changes
+        accordingly and tester is notified.
+      summary: Mark defect as cannot reproduce (Developer)
+      parameters:
+      - in: path
+        name: defect_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Defects
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeveloperDefect'
+          description: ''
+        '400':
+          description: Defect not in ASSIGNED status
+        '403':
+          description: Only developers can perform this; or developer is not the assigned
+            developer
+        '404':
+          description: Defect not found
+  /defects/{defect_id}/comments/:
+    get:
+      operationId: defects_comments_list
+      description: 'GET: list all comments on the defect, ordered by creation time.
+        POST: add a new comment. Both methods are restricted to Product Owners and
+        Developers.'
+      summary: Get or post comments on a defect
+      parameters:
+      - in: path
+        name: defect_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Defects
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Comment'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Comment'
+          description: ''
+        '400':
+          description: Comment text missing
+        '403':
+          description: Only Product Owners and Developers can comment
+        '404':
+          description: Defect not found
+    post:
+      operationId: defects_comments_create
+      description: 'GET: list all comments on the defect, ordered by creation time.
+        POST: add a new comment. Both methods are restricted to Product Owners and
+        Developers.'
+      summary: Get or post comments on a defect
+      parameters:
+      - in: path
+        name: defect_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Defects
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CommentRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CommentRequestRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Comment'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Comment'
+          description: ''
+        '400':
+          description: Comment text missing
+        '403':
+          description: Only Product Owners and Developers can comment
+        '404':
+          description: Defect not found
+  /defects/{defect_id}/duplicate/:
+    patch:
+      operationId: defects_duplicate_partial_update
+      description: Product Owner marks a NEW defect as a duplicate of another existing
+        defect. Both defects are linked via a DuplicateDefect record. The parent defect
+        ID must be provided.
+      summary: Mark defect as duplicate (PO)
+      parameters:
+      - in: path
+        name: defect_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Defects
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDuplicateDefectRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedDuplicateDefectRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedDuplicateDefectRequestRequest'
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PODefect'
+          description: ''
+        '400':
+          description: Defect not in NEW status, or parent_defect_id missing/invalid
+        '403':
+          description: Only PO can perform this; or PO does not own the product
+        '404':
+          description: Defect or parent defect not found
+  /defects/{defect_id}/fix/:
+    patch:
+      operationId: defects_fix_partial_update
+      description: Developer marks an ASSIGNED defect as FIXED. Records a DefectFixEvent
+        for the developer effectiveness metric. Tester is notified.
+      summary: Mark defect as fixed (Developer)
+      parameters:
+      - in: path
+        name: defect_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Defects
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeveloperDefect'
+          description: ''
+        '400':
+          description: Defect not in ASSIGNED status
+        '403':
+          description: Only developers can fix; or developer is not the assigned developer
+        '404':
+          description: Defect not found
+  /defects/{defect_id}/reject/:
+    patch:
+      operationId: defects_reject_partial_update
+      description: Product Owner rejects a NEW defect with a written reason. The reason
+        is stored in a RejectedDefect record.
+      summary: Reject a defect (PO)
+      parameters:
+      - in: path
+        name: defect_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Defects
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedRejectDefectRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedRejectDefectRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedRejectDefectRequestRequest'
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PODefect'
+          description: ''
+        '400':
+          description: Defect not in NEW status, or reason missing
+        '403':
+          description: Only PO can reject; or PO does not own the product
+        '404':
+          description: Defect not found
+  /defects/{defect_id}/reopen/:
+    patch:
+      operationId: defects_reopen_partial_update
+      description: Product Owner reopens a defect that was previously marked as FIXED.
+        Records a DefectReopenEvent attributed to the developer who last fixed it.
+        Status changes to REOPEN; assigned developer is cleared.
+      summary: Reopen a fixed defect (PO)
+      parameters:
+      - in: path
+        name: defect_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Defects
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PODefect'
+          description: ''
+        '400':
+          description: Defect not in FIXED status
+        '403':
+          description: Only PO can reopen; or PO does not own the product
+        '404':
+          description: Defect not found
+  /defects/{defect_id}/resolve/:
+    patch:
+      operationId: defects_resolve_partial_update
+      description: Product Owner confirms a fix and marks the defect as RESOLVED.
+        Tester is notified.
+      summary: Resolve a fixed defect (PO)
+      parameters:
+      - in: path
+        name: defect_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Defects
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PODefect'
+          description: ''
+        '400':
+          description: Defect not in FIXED status
+        '403':
+          description: Only PO can resolve; or PO does not own the product
+        '404':
+          description: Defect not found
+  /defects/{status_filter}/:
+    get:
+      operationId: defects_list_2
+      description: Retrieve all defects with the given status (e.g. NEW, OPEN, ASSIGNED,
+        FIXED). The status is provided as a URL path parameter.
+      summary: List defects by status
+      parameters:
+      - in: path
+        name: status_filter
+        schema:
+          type: string
+        required: true
+      tags:
+      - Defects
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PODefect'
+          description: ''
+        '403':
+          description: Only Product Owners and Developers can view defects
+  /defects/submit/:
+    post:
+      operationId: defects_submit_create
+      description: Tester submits a new defect for an existing product. The defect
+        starts in NEW status. The tester is notified by email when the status changes.
+      summary: Submit a new defect
+      tags:
+      - Defects
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitDefectRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SubmitDefectRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SubmitDefectRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmitDefect'
+          description: ''
+        '400':
+          description: Validation error in submitted fields
+        '403':
+          description: Only testers can submit defects
+        '404':
+          description: Product not found
+  /developers/{developer_id}/effectiveness/:
+    get:
+      operationId: developers_effectiveness_retrieve
+      description: 'Classify a developer based on the ratio of reopened defects to
+        fixed defects. Returns one of: "Insufficient data" (fewer than 20 fixes),
+        "Good" (ratio < 1/32), "Fair" (ratio < 1/8), or "Poor" (otherwise).'
+      summary: Classify developer effectiveness
+      parameters:
+      - in: path
+        name: developer_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Developer Metrics
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EffectivenessResponse'
+          description: ''
+        '404':
+          description: Developer not found
+  /products/:
+    get:
+      operationId: products_list
+      description: Retrieve all products. Accessible to Product Owners and Developers.
+      summary: List all products
+      tags:
+      - Products
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Product'
+          description: ''
+        '403':
+          description: Only Product Owners and Developers can list products
+  /products/create/:
+    post:
+      operationId: products_create_create
+      description: Create a new product. Only Product Owners may perform this action.
+        The product is automatically associated with the calling Product Owner.
+      summary: Create a new product
+      tags:
+      - Products
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProductRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CreateProductRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CreateProductRequestRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+          description: ''
+        '400':
+          description: Missing product_id or product already exists
+        '403':
+          description: Only Product Owners can create products
+components:
+  schemas:
+    BlankEnum:
+      enum:
+      - ''
+    ClassificationEnum:
+      enum:
+      - Insufficient data
+      - Good
+      - Fair
+      - Poor
+      type: string
+      description: |-
+        * `Insufficient data` - Insufficient data
+        * `Good` - Good
+        * `Fair` - Fair
+        * `Poor` - Poor
+    Comment:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        author_id:
+          type: string
+          maxLength: 100
+        text:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - author_id
+      - created_at
+      - id
+      - text
+    CommentRequestRequest:
+      type: object
+      properties:
+        text:
+          type: string
+          minLength: 1
+      required:
+      - text
+    CreateProductRequestRequest:
+      type: object
+      properties:
+        product_id:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        version:
+          type: string
+          minLength: 1
+      required:
+      - product_id
+    DeveloperDefect:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        product_id:
+          type: string
+          readOnly: true
+        version:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusEnum'
+          readOnly: true
+        severity:
+          allOf:
+          - $ref: '#/components/schemas/SeverityEnum'
+          readOnly: true
+        priority:
+          allOf:
+          - $ref: '#/components/schemas/PriorityEnum'
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+        steps:
+          type: string
+          readOnly: true
+        tester_email:
+          type: string
+          format: email
+          readOnly: true
+        assigned_to:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - assigned_to
+      - created_at
+      - description
+      - id
+      - priority
+      - product_id
+      - severity
+      - status
+      - steps
+      - tester_email
+      - title
+      - version
+    EffectivenessResponse:
+      type: object
+      properties:
+        developer_id:
+          type: string
+        classification:
+          $ref: '#/components/schemas/ClassificationEnum'
+      required:
+      - classification
+      - developer_id
+    LoginRequestRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 1
+        password:
+          type: string
+          minLength: 1
+      required:
+      - password
+      - username
+    LoginResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        role:
+          $ref: '#/components/schemas/RoleEnum'
+      required:
+      - role
+      - token
+    PODefect:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        product_id:
+          type: string
+          readOnly: true
+        version:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusEnum'
+          readOnly: true
+        severity:
+          oneOf:
+          - $ref: '#/components/schemas/SeverityEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        priority:
+          oneOf:
+          - $ref: '#/components/schemas/PriorityEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        title:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+        steps:
+          type: string
+          readOnly: true
+        tester_email:
+          type: string
+          format: email
+          readOnly: true
+        assigned_to:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - assigned_to
+      - created_at
+      - description
+      - id
+      - product_id
+      - status
+      - steps
+      - tester_email
+      - title
+      - version
+    PatchedAcceptDefectRequestRequest:
+      type: object
+      properties:
+        severity:
+          $ref: '#/components/schemas/SeverityEnum'
+        priority:
+          $ref: '#/components/schemas/PriorityEnum'
+    PatchedDuplicateDefectRequestRequest:
+      type: object
+      properties:
+        parent_defect_id:
+          type: integer
+    PatchedRejectDefectRequestRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+    PriorityEnum:
+      enum:
+      - LOW
+      - MEDIUM
+      - HIGH
+      - CRIT
+      type: string
+      description: |-
+        * `LOW` - LOW
+        * `MEDIUM` - MEDIUM
+        * `HIGH` - HIGH
+        * `CRIT` - CRIT
+    Product:
+      type: object
+      properties:
+        product_id:
+          type: string
+          maxLength: 50
+        name:
+          type: string
+          maxLength: 100
+        version:
+          type: string
+          maxLength: 20
+      required:
+      - product_id
+    RoleEnum:
+      enum:
+      - product_owner
+      - developer
+      - tester
+      - unknown
+      type: string
+      description: |-
+        * `product_owner` - product_owner
+        * `developer` - developer
+        * `tester` - tester
+        * `unknown` - unknown
+    SeverityEnum:
+      enum:
+      - LOW
+      - MINOR
+      - MAJOR
+      - CRIT
+      type: string
+      description: |-
+        * `LOW` - LOW
+        * `MINOR` - MINOR
+        * `MAJOR` - MAJOR
+        * `CRIT` - CRIT
+    StatusEnum:
+      enum:
+      - NEW
+      - DUPLICATE
+      - OPEN
+      - ASSIGNED
+      - FIXED
+      - RESOLVED
+      - REJECTED
+      - CANNOT REPRODUCE
+      - REOPEN
+      type: string
+      description: |-
+        * `NEW` - NEW
+        * `DUPLICATE` - DUPLICATE
+        * `OPEN` - OPEN
+        * `ASSIGNED` - ASSIGNED
+        * `FIXED` - FIXED
+        * `RESOLVED` - RESOLVED
+        * `REJECTED` - REJECTED
+        * `CANNOT REPRODUCE` - CANNOT REPRODUCE
+        * `REOPEN` - REOPEN
+    SubmitDefect:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        product_id:
+          type: string
+          maxLength: 50
+        version:
+          type: string
+          maxLength: 10
+        title:
+          type: string
+          maxLength: 50
+        description:
+          type: string
+        steps:
+          type: string
+        tester_email:
+          type: string
+          format: email
+          maxLength: 254
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - description
+      - id
+      - product_id
+      - steps
+      - title
+      - version
+    SubmitDefectRequest:
+      type: object
+      properties:
+        product_id:
+          type: string
+          minLength: 1
+          maxLength: 50
+        version:
+          type: string
+          minLength: 1
+          maxLength: 10
+        title:
+          type: string
+          minLength: 1
+          maxLength: 50
+        description:
+          type: string
+          minLength: 1
+        steps:
+          type: string
+          minLength: 1
+        tester_email:
+          type: string
+          format: email
+          maxLength: 254
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - description
+      - product_id
+      - steps
+      - title
+      - version
+  securitySchemes:
+    tokenAuth:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: Token-based authentication with required prefix "Token"
